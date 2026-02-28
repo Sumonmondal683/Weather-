@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Weather App</title>
+
+<style>
+:root {
+  --bg-day: linear-gradient(135deg, #74ebd5, #9face6);
+  --bg-night: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+  --primary: #007bff;
+}
+
+body {
+  font-family: 'Segoe UI', sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  margin: 0;
+  background: var(--bg-day);
+  transition: background 0.5s ease;
+}
+
+.card {
+  background: white;
+  padding: 2rem;
+  border-radius: 20px;
+  box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+  text-align: center;
+  width: 330px;
+}
+
+.search-box {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 15px;
+}
+
+input {
+  flex: 1;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid #ddd;
+  outline: none;
+}
+
+button {
+  background: var(--primary);
+  color: white;
+  border: none;
+  padding: 10px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #0056b3;
+}
+
+.temp {
+  font-size: 3rem;
+  font-weight: bold;
+  color: var(--primary);
+}
+
+.icon {
+  font-size: 3rem;
+  margin: 10px 0;
+}
+
+.info {
+  color: #666;
+  margin-top: 5px;
+}
+
+.extra {
+  font-size: 0.9rem;
+  color: #444;
+  margin-top: 8px;
+}
+
+.error {
+  color: #dc3545;
+  display: none;
+  margin-top: 10px;
+}
+
+.loader {
+  animation: spin 1s linear infinite;
+  display: inline-block;
+}
+
+@keyframes spin {
+  100% { transform: rotate(360deg); }
+}
+</style>
+</head>
+
+<body>
+
+<div class="card">
+  <div class="search-box">
+    <input id="cityInput" placeholder="Enter city..."
+      onkeypress="if(event.key==='Enter') searchCity()" />
+    <button onclick="searchCity()">Search</button>
+  </div>
+
+  <h2 id="cityName">Detecting location…</h2>
+  <div class="icon loader" id="icon">⏳</div>
+  <div class="temp" id="temperature">--°C</div>
+  <div class="info" id="description">Please wait</div>
+  <div class="extra" id="extraInfo"></div>
+  <div class="error" id="errorMsg">Unable to fetch weather</div>
+</div>
+
+<script>
+const cityName = document.getElementById("cityName");
+const temperature = document.getElementById("temperature");
+const description = document.getElementById("description");
+const icon = document.getElementById("icon");
+const errorMsg = document.getElementById("errorMsg");
+const extraInfo = document.getElementById("extraInfo");
+const cityInput = document.getElementById("cityInput");
+
+window.onload = () => {
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(
+      pos => fetchWeather(pos.coords.latitude, pos.coords.longitude),
+      () => showError("Location permission denied")
+    );
+  }
+};
+
+async function searchCity() {
+  const city = cityInput.value.trim();
+  errorMsg.style.display = "none";
+  if (!city) return;
+
+  try {
+    const geoURL =
+      `https://geocoding-api.open-meteo.com/v1/search?name=${city}&count=1`;
+    const res = await fetch(geoURL);
+    const data = await res.json();
+
+    if (!data.results) throw new Error();
+
+    const { latitude, longitude, name, country } = data.results[0];
+    cityName.innerText = `${name}, ${country}`;
+    fetchWeather(latitude, longitude);
+  } catch {
+    showError("City not found");
+  }
+}
+
+async function fetchWeather(lat, lon) {
+  icon.classList.add("loader");
+  icon.innerText = "⏳";
+  description.innerText = "Loading…";
+  extraInfo.innerText = "";
+
+  try {
+    const url =
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true`;
+    const res = await fetch(url);
+    const data = await res.json();
+
+    const w = data.current_weather;
+
+    temperature.innerText = `${Math.round(w.temperature)}°C`;
+    description.innerText = getWeatherText(w.weathercode);
+    icon.innerText = getWeatherIcon(w.weathercode);
+    extraInfo.innerText = `💨 Wind: ${w.windspeed} km/h`;
+
+    setTheme(w.is_day);
+    icon.classList.remove("loader");
+  } catch {
+    showError("Weather unavailable");
+  }
+}
+
+function setTheme(isDay) {
+  document.body.style.background =
+    isDay ? "var(--bg-day)" : "var(--bg-night)";
+}
+
+function showError(msg) {
+  errorMsg.innerText = msg;
+  errorMsg.style.display = "block";
+}
+
+function getWeatherText(code) {
+  const map = {
+    0:"Clear sky",1:"Mainly clear",2:"Partly cloudy",3:"Overcast",
+    45:"Fog",48:"Rime fog",
+    51:"Light drizzle",61:"Rain",63:"Heavy rain",
+    80:"Showers",95:"Thunderstorm"
+  };
+  return map[code] || "Cloudy";
+}
+
+function getWeatherIcon(code) {
+  const map = {
+    0:"☀️",1:"🌤️",2:"⛅",3:"☁️",
+    45:"🌫️",51:"🌦️",61:"🌧️",
+    80:"🌦️",95:"⛈️"
+  };
+  return map[code] || "🌥️";
+}
+</script>
+
+</body>
+</html>
